@@ -1,0 +1,120 @@
+{
+  "name": "Statments",
+  "nodes": [
+    {
+      "parameters": {
+        "downloadAttachments": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.1,
+      "position": [
+        -720,
+        -112
+      ],
+      "id": "177999bf-622e-40d0-8eb5-34c7f3ad3f3f",
+      "name": "Email Trigger (IMAP)",
+      "retryOnFail": true,
+      "credentials": {
+        "imap": {
+          "id": "igTOWoaX0RDka3UC",
+          "name": "IMAP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "CONFIG = {\n    \"keywords\": [\"statement\", \"account statement\", \"e-statement\", \"bank statement\"],\n    \"extensions\": [\".pdf\"],\n    \"check_fields\": [\"subject\", \"from\", \"text\"],\n}\n\n\ndef get_is_statement(json_data):\n    \"\"\"\n    Docstring for get_is_statement\n\n    :param json_data: Description\n    \"\"\"\n    is_statement = False\n    for field in CONFIG[\"check_fields\"]:\n        value = str(json_data.get(field, \"\")).lower().strip()\n        if any(keyword in value for keyword in CONFIG[\"keywords\"]):\n            is_statement = True\n            break\n    return is_statement\n\n\ndef get_is_pdf(binary_data):\n    \"\"\"\n    Docstring for get_is_pdf\n\n    :param binary_data:\n    \"\"\"\n    is_pdf = False\n    pdf_file = None\n    for key, att in binary_data.items():\n        if not key.startswith(\"attachment\"):\n            continue\n        filename = str(att.get(\"fileName\", \"\")).lower().strip()\n        if any(filename.endswith(ext) for ext in CONFIG[\"extensions\"]):\n            pdf_file = att\n            is_pdf = True\n            break\n\n    return is_pdf, pdf_file\n\n\ndef apply_filter(input_trigger):\n    \"\"\"\n    Docstring for apply_filter\n\n    :param input_trigger: input from IMAP trigger\n    \"\"\"\n\n    results = []\n\n    for item in input_trigger:\n        json_data = item.get(\"json\") or {}\n        binary_data = item.get(\"binary\") or {}\n\n        # Get first attachment\n        attachment = binary_data.get(\"attachment_0\")\n\n        # Check if any field contains statement keywords\n        is_statement = get_is_statement(json_data= json_data)\n        is_pdf, pdf_file = get_is_pdf(binary_data= binary_data)\n\n        if is_statement and is_pdf:\n            results.append({\n                # \"json\": json_data,\n                \"json\": {\n                    \"subject\": json_data.get(\"subject\", \"\"),\n                    \"from\": json_data.get(\"from\", \"\"),\n                    \"date\": json_data.get(\"date\", \"\"),\n                },\n                \"binary\": {\n                    \"data\": attachment,\n                    # \"pdf_file\" : pdf_file\n                }\n            })\n\n    if not results:\n        return [\n            {\n                \"json\": {\n                    \"error\": \"No matching PDF statements found\",\n                    \"input\": input_trigger\n                }\n            }\n        ]\n\n    return results\n\n\n\nresults = apply_filter(input_trigger = _input.all())\nreturn results\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -432,
+        -112
+      ],
+      "id": "62b8e0fc-b67b-48da-bf0c-d05a0c82e37b",
+      "name": "Code in Python (Beta)",
+      "notesInFlow": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://192.168.153.156:8000/api/v1/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "subject",
+              "value": "={{ $json.subject }}         "
+            },
+            {
+              "name": "from_email",
+              "value": "={{ $json.from }} "
+            },
+            {
+              "name": "date",
+              "value": "= {{ $json.date }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -192,
+        -112
+      ],
+      "id": "e92ee6ea-e73c-4f2b-b0dc-2e3b49e85520",
+      "name": "HTTP Request",
+      "notesInFlow": false
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Code in Python (Beta)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in Python (Beta)": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "15b869f9-fb0f-4259-a2cc-099b63bb1dcc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ace7589626a4dd3a1c0457b53b826c97bd600e048c00b3ae0399d649b7acc9fe"
+  },
+  "id": "UKMeuGmnfKQnUWfb",
+  "tags": []
+}
